@@ -1,0 +1,20 @@
+{
+  "common": {
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "delete": "Löschen",
+    "edit": "Bearbeiten",
+    "create": "Erstellen"
+  },
+  "auth": {
+    "login": "Anmelden",
+    "logout": "Abmelden"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "members": "Mitglieder",
+    "classes": "Kurse",
+    "invoices": "Rechnungen"
+  }
+}
+

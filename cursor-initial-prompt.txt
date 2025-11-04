@@ -1,0 +1,38 @@
+Du findest in der Datei `dojoos-spec.md` die komplette Projektspezifikation für DojoOS.
+
+**Ziel dieses Prompts (Commit 1):** Monorepo-Grundgerüst + Basisdatenbank + Auth.
+
+1) Monorepo & Packages
+- Initialisiere ein Turborepo mit:
+  - `/apps/web` (Next.js 14, App Router, TypeScript, Tailwind, shadcn/ui)
+  - `/apps/api` (NestJS, TypeScript)
+  - `/packages/ui` (shared UI-Komponenten) und `/packages/config` (shared zod-Schemas & Types)
+
+2) Datenbank & ORM
+- Richte PostgreSQL ein (ENV Variablen) und Prisma im Root ein (`/prisma/schema.prisma`).
+- Implementiere Multi-Tenancy per `org_id` in allen Kern-Tabellen.
+- Lege Modelle an für: Organisation, Standort, Member, Household, Product (abo/credit/dropin/exam), Contract, Invoice, Payment, Class, Booking, Attendance, Catalog (discipline/level/class-type).
+- Generiere Migrationen und Seeds (Demo-Org + 2 Standorte + Beispielkatalog + 3 Kurse RRULE).
+
+3) Auth & RBAC
+- NextAuth (Email/Password + Magic Link) für `/apps/web` mit Prisma Adapter.
+- Rollen: admin, manager, trainer, frontdesk, member. Lege Guard/Decorator in NestJS an.
+- RLS-sicheres Pattern auf API-Ebene (Tenant aus Session → org_id-Filter in allen Queries).
+
+4) API (erste Endpunkte in NestJS)
+- `POST /orgs`, `GET /orgs/:id`
+- `POST /locations`
+- `POST /catalog/disciplines|levels|class-types`
+- `POST /members` und `GET /members/:id`
+- `POST /classes` (RRULE akzeptieren), `GET /classes?from&to&location`
+
+5) Web (Admin Skeleton)
+- Seiten: Login, Dashboard (Dummy KPIs), Katalog-Editor (CRUD), Mitgliederliste (CRUD), Kursplan (Wochenansicht).
+- Brand-i18n: Basis-Theme + next-intl vorbereiten.
+
+6) Qualität
+- ESLint/Prettier, GitHub Actions (typecheck, build, prisma migrate), basic Playwright-Setup.
+
+Bitte:
+- Schreibe sinnvolle README im Root mit Setup-Schritten (env, migrate, dev).
+- Committe alles lauffähig mit Platzhalter-ENV-Beispielen.

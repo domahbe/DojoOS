@@ -1,0 +1,352 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== AUTH ====================
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?   @db.Text
+  role          String    @default("member") // admin | manager | trainer | frontdesk | member
+  orgId         String?
+  accounts      Account[]
+  sessions      Session[]
+
+  @@map("users")
+  @@index([orgId])
+  @@index([email])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ==================== CORE MODELS ====================
+
+model Organisation {
+  id           String   @id @default(cuid())
+  name         String
+  settingsJson Json?    @default("{}")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  locations    Location[]
+  members      Member[]
+  households   Household[]
+  products     Product[]
+  contracts    Contract[]
+  invoices     Invoice[]
+  payments     Payment[]
+  classes      Class[]
+  bookings     Booking[]
+  attendances  Attendance[]
+  disciplines  Discipline[]
+  levels       Level[]
+  classTypes   ClassType[]
+
+  @@map("organisations")
+}
+
+model Location {
+  id              String   @id @default(cuid())
+  orgId           String
+  name            String
+  address         String?
+  timezone        String   @default("Europe/Berlin")
+  steuerprofilJson Json?    @default("{}")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  org             Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  classes         Class[]
+
+  @@map("locations")
+  @@index([orgId])
+}
+
+model Member {
+  id            String   @id @default(cuid())
+  orgId         String
+  householdId   String?
+  email         String
+  firstName     String
+  lastName      String
+  dateOfBirth   DateTime?
+  customJson    Json?    @default("{}")
+  status        String   @default("active") // active | inactive | paused
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  org           Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  household     Household?   @relation(fields: [householdId], references: [id])
+  contracts     Contract[]
+  invoices      Invoice[]
+  bookings      Booking[]
+  attendances   Attendance[]
+
+  @@map("members")
+  @@index([orgId])
+  @@index([email])
+}
+
+model Household {
+  id                  String   @id @default(cuid())
+  orgId               String
+  zahlenderMitgliedId String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  org                 Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  members             Member[]
+
+  @@map("households")
+  @@index([orgId])
+}
+
+model Product {
+  id           String   @id @default(cuid())
+  orgId        String
+  typ          String   // abo | credit | dropin | exam
+  name         String
+  preis        Decimal  @db.Decimal(10, 2)
+  steuer       Decimal? @db.Decimal(5, 2)
+  metadataJson Json?    @default("{}")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  org          Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@map("products")
+  @@index([orgId])
+}
+
+model Contract {
+  id               String    @id @default(cuid())
+  orgId            String
+  mitgliedId       String
+  tarifId          String?   // Future: Tarif model
+  start            DateTime
+  ende             DateTime?
+  status           String    @default("active") // active | cancelled | paused | expired
+  kuendigungsfrist Int?
+  freezeRegelnJson Json?     @default("{}")
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  org              Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  mitglied         Member       @relation(fields: [mitgliedId], references: [id])
+
+  @@map("contracts")
+  @@index([orgId])
+  @@index([mitgliedId])
+}
+
+model Invoice {
+  id            String   @id @default(cuid())
+  orgId         String
+  nummer        String   @unique
+  mitgliedId    String
+  summe         Decimal  @db.Decimal(10, 2)
+  periodeVon   DateTime?
+  periodeBis   DateTime?
+  positionenJson Json?    @default("[]")
+  pdfUrl        String?
+  ustDetails    Json?     @default("{}")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  org           Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  mitglied      Member       @relation(fields: [mitgliedId], references: [id])
+  payments      Payment[]
+
+  @@map("invoices")
+  @@index([orgId])
+  @@index([mitgliedId])
+}
+
+model Payment {
+  id              String    @id @default(cuid())
+  orgId           String
+  rechnungId      String?
+  methode         String    // sepa | card | cash | invoice
+  betrag          Decimal   @db.Decimal(10, 2)
+  faelligAm       DateTime
+  bezahltAm       DateTime?
+  status          String    @default("pending") // pending | paid | failed | refunded
+  providerPayload Json?     @default("{}")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  org             Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  invoice         Invoice?     @relation(fields: [rechnungId], references: [id])
+
+  @@map("payments")
+  @@index([orgId])
+  @@index([rechnungId])
+}
+
+// ==================== CATALOG ====================
+
+model Discipline {
+  id        String   @id @default(cuid())
+  orgId     String
+  name      String
+  tags      String[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org       Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  classes   Class[]
+
+  @@map("disciplines")
+  @@index([orgId])
+}
+
+model Level {
+  id        String   @id @default(cuid())
+  orgId     String
+  name      String
+  minAge    Int?
+  maxAge    Int?
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org       Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  classes   Class[]
+
+  @@map("levels")
+  @@index([orgId])
+}
+
+model ClassType {
+  id        String   @id @default(cuid())
+  orgId     String
+  name      String
+  konsumTyp String   // abo_only | credit | dropin
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org       Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  classes   Class[]
+
+  @@map("class_types")
+  @@index([orgId])
+}
+
+// ==================== CLASSES ====================
+
+model Class {
+  id           String    @id @default(cuid())
+  orgId        String
+  standortId   String
+  disziplinId  String
+  levelId      String?
+  kursartId    String
+  trainerId    String?   // Future: Trainer model
+  rrule        String?   @db.Text // RRULE string
+  kapazitaet   Int
+  creditKosten Int?      @default(1)
+  altersrange  Json?     @default("{}")
+  sichtbarkeit String    @default("public") // public | private | hidden
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  org          Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  location     Location     @relation(fields: [standortId], references: [id])
+  discipline   Discipline   @relation(fields: [disziplinId], references: [id])
+  level        Level?        @relation(fields: [levelId], references: [id])
+  classType    ClassType     @relation(fields: [kursartId], references: [id])
+  bookings     Booking[]
+  attendances  Attendance[]
+
+  @@map("classes")
+  @@index([orgId])
+  @@index([standortId])
+  @@index([disziplinId])
+}
+
+model Booking {
+  id              String    @id @default(cuid())
+  orgId           String
+  kursId          String
+  mitgliedId      String
+  status          String    @default("confirmed") // confirmed | cancelled | waitlist | no_show
+  quelle          String?   // web | kiosk | api
+  creditVerbrauch Int?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  org             Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  class           Class        @relation(fields: [kursId], references: [id])
+  mitglied        Member       @relation(fields: [mitgliedId], references: [id])
+
+  @@map("bookings")
+  @@index([orgId])
+  @@index([kursId])
+  @@index([mitgliedId])
+}
+
+model Attendance {
+  id         String   @id @default(cuid())
+  orgId      String
+  kursId     String
+  mitgliedId String
+  checkinAt  DateTime @default(now())
+  quelle     String?  // web | kiosk | api
+  createdAt  DateTime @default(now())
+
+  org        Organisation @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  class      Class        @relation(fields: [kursId], references: [id])
+  mitglied   Member       @relation(fields: [mitgliedId], references: [id])
+
+  @@map("attendances")
+  @@index([orgId])
+  @@index([kursId])
+  @@index([mitgliedId])
+}
+
